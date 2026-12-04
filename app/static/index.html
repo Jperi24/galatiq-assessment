@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice Flow Builder</title>
+  <link rel="stylesheet" href="/static/vendor/xyflow.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script src="/static/vendor/react.js"></script>
+  <script src="/static/vendor/react-dom.js"></script>
+  <script>
+    // @xyflow/react's UMD build expects a global react/jsx-runtime.
+    (function () {
+      function jsx(type, props, key) {
+        var rest = {}, children = props.children;
+        for (var k in props) if (k !== "children") rest[k] = props[k];
+        if (key !== undefined) rest.key = key;
+        return children === undefined ? React.createElement(type, rest) : React.createElement(type, rest, children);
+      }
+      function jsxs(type, props, key) {
+        var rest = {};
+        for (var k in props) if (k !== "children") rest[k] = props[k];
+        if (key !== undefined) rest.key = key;
+        return React.createElement.apply(null, [type, rest].concat(props.children));
+      }
+      window.jsxRuntime = { jsx: jsx, jsxs: jsxs, Fragment: React.Fragment };
+    })();
+  </script>
+  <script src="/static/vendor/xyflow.js"></script>
+  <script src="/static/vendor/htm.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

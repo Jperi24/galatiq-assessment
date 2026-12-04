@@ -1,119 +1,157 @@
-# Galatiq Case: Invoice Processing Automation
+# Invoice Flow Builder
 
-## Background
+A multi-agent invoice processing system for the Galatiq case ([original brief](CASE_BRIEF.md)).
+It reads an invoice in any of the sample formats, validates it against inventory, has a "VP" agent
+approve or reject it with a critique loop, and pays or logs the rejection. The whole pipeline is a
+LangGraph graph you can see, run and edit in a web UI.
 
-Acme Corp is a PE-backed manufacturing firm losing **$2M/year** on manual invoice processing. Invoices arrive via email as PDFs in messy formats with frequent errors. Staff manually extract data, validate against a legacy inventory database (inconsistent), obtain VP approval (via email chains), and process payment (via a banking API).
+## Quick start
 
-**Current pain points:**
-- 30% error rate
-- 5-day processing delays
-- Frustrated stakeholders
-
-## Objective
-
-Build a **multi-agent system** that automates the end-to-end invoice processing workflow. The system must run as a working prototype — not just designs or slides.
-
-## Workflow
-
-The system should handle four stages:
-
-1. **Ingestion** — Extract structured data from invoice documents (PDFs, text files). Fields include: Vendor, Amount, Items (with quantities), and Due Date. Expect unstructured text, typos, missing data, and potentially fraudulent entries.
-
-2. **Validation** — Verify extracted data against a mock inventory database (SQLite). Flag mismatches such as quantity exceeding available stock or items not found in inventory.
-
-3. **Approval** — Simulate VP-level review with rule-based decision-making (e.g., invoices over $10K require additional scrutiny). The agent should reason through approval/rejection with a reflection or critique loop.
-
-4. **Payment** — If approved, call a mock payment function. If rejected, log the rejection with reasoning.
-
-## Technical Requirements
-
-- **LLM Integration**: Use xAI's Grok as the core reasoning engine (via the xAI API at https://grok.x.ai). Other models are acceptable if you don't have an API key.
-- **Multi-Agent Orchestration**: Use a framework such as LangGraph, CrewAI, AutoGen, or a custom solution.
-- **Agent Capabilities**: Function calling / tool use, structured outputs, and self-correction loops.
-- **Runtime**: Assume no internet for external APIs — simulate everything locally.
-- **Tech Stack**: Python (preferred), with libraries like `langchain`, `crewai`, `autogen`, `pdfplumber`, `PyMuPDF`, etc. Run locally — no cloud deployment.
-
-## Provided Resources
-
-### Mock Invoice Data
-
-Sample invoices are provided in the `data/invoices/` directory in various formats (PDF, CSV, JSON, TXT). Use these as inputs for testing. The data intentionally includes a mix of clean entries and problematic ones — identifying and handling issues is part of the challenge.
-
-### Mock Inventory Database (Required Setup)
-
-Before running the system, you **must** create a local SQLite database that the validation agent will check invoices against. The sample invoices in `data/invoices/` reference specific items and quantities — your database needs to contain matching inventory records so the validation stage can flag mismatches, out-of-stock items, and unknown products.
-
-Below is a starter schema and seed data that covers the core items referenced across the provided invoices:
-
-```python
-import sqlite3
-
-conn = sqlite3.connect('inventory.db')  # Persist to file so all agents can access it
-cursor = conn.cursor()
-
-cursor.execute('CREATE TABLE IF NOT EXISTS inventory (item TEXT PRIMARY KEY, stock INTEGER)')
-cursor.execute("""
-    INSERT INTO inventory VALUES
-    ('WidgetA', 15),
-    ('WidgetB', 10),
-    ('GadgetX', 5),
-    ('FakeItem', 0)
-""")
-conn.commit()
-```
-
-**Why this matters:** The sample invoices are designed to test your validation logic against this database. For example:
-
-| Scenario | Invoice | What should happen |
-|---|---|---|
-| Normal order within stock | INV-1001, INV-1004, INV-1006 | Items found, quantities valid — passes validation |
-| Quantity exceeds stock | INV-1002 (requests 20× GadgetX, only 5 in stock) | Flagged as stock mismatch |
-| Fraudulent / zero-stock item | INV-1003 (references FakeItem, 0 stock) | Flagged as out of stock or suspicious |
-| Item not in database at all | INV-1008 (SuperGizmo, MegaSprocket), INV-1016 (WidgetC) | Flagged as unknown item |
-| Invalid data | INV-1009 (negative quantity) | Flagged as data integrity issue |
-
-You may extend the seed data with additional items or columns (e.g., unit price, category) to support richer validation — the above is the minimum needed to exercise the provided test invoices. If you want your system to also validate pricing or vendor information, consider adding tables for those as well.
-
-### Mock Payment API
-
-```python
-def mock_payment(vendor, amount):
-    print(f"Paid {amount} to {vendor}")
-    return {"status": "success"}
-```
-
-### Grok API Setup
-
-```python
-from xai import Grok
-
-client = Grok(api_key="your_key")
-response = client.chat.completions.create(
-    model="grok-3",
-    messages=[{"role": "user", "content": "Reason about this..."}]
-)
-```
-
-## Running the System
-
-The system should be executable from the command line:
+Requires Python 3.9 or newer.
 
 ```bash
-python main.py --invoice_path=data/invoices/invoice1.txt
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
 ```
 
-Output should include structured logs and results.
+`python main.py` starts the app and opens it in your browser (http://127.0.0.1:8000). No API key
+is needed: without one the pipeline runs on its built-in rules. To switch the LLM agents on, copy
+`.env.example` to `.env` and add a key (see [LLM setup](#llm-setup)).
 
-## Evaluation Criteria
+## Using the UI
 
-- **Functionality** — Does the system work end-to-end?
-- **Code Quality** — Clean, testable, well-structured code with error handling and observability
-- **Agentic Sophistication** — LLM integration, multi-agent flow, tool use, self-correction loops
-- **Shipping Mindset** — Valuable MVP delivered under ambiguity; scope ruthlessly cut where needed
-- **Presentation** — Clear translation of technical decisions to business impact
-- **Above/Beyond** - Have you made it your own? Implemented additional features that make the solution feel great? Expanded assumptions? Added to test cases?
-- **UI/UX** - Users will understand and enjoy using this system.
+- **Run** processes the invoice selected in the dropdown. Each agent lights up as it executes and
+  the path taken through the graph turns green.
+- **Run all** processes every sample invoice in order and lists the outcome of each. Click a row
+  to open that invoice's run.
+- **Run log** shows what each agent did, step by step: LLM calls, tool calls, structured outputs,
+  self-corrections, validation flags, and MCP calls to the payment tools.
+- **History** is the ledger of every payment and rejection, with the reasoning. An invoice number
+  that was already paid is rejected as a duplicate, so use **Clear history** before re-running one.
+- **Edit the pipeline**: drag nodes to move them, drag between handles to connect them, click a
+  node to edit its Python, click an edge to give it a condition. **+ Add node** adds a new step and
+  **Reset to starter** restores the original pipeline. Changes save automatically.
 
-## Submission
+## Command line
 
-Submit your solution as a link to a public GitHub repository — GitHub only (github.com).
+```bash
+python main.py --invoice_path=data/invoices/invoice_1001.txt   # one invoice
+python main.py --invoice_path=data/invoices                    # every invoice, with a summary table
+python main.py --reset-ledger --invoice_path=data/invoices     # same, starting from an empty history
+```
+
+Output is one timestamped log line per agent step, then the final state as JSON:
+
+```
+2026-12-04T10:59:31.756 WARN  [Validate] FLAG FakeItem has zero stock (suspicious)
+2026-12-04T10:59:31.756 INFO  [Approve] Round 1: REJECT. Rejected: ...
+```
+
+## How it works
+
+| Agent | What it does |
+|---|---|
+| **Ingest** | Extracts vendor, invoice number, due date, line items and total. JSON, CSV and XML are parsed exactly; free text and PDFs go to the LLM, with a rule-based parser as fallback. |
+| **Validate** | Checks data integrity, currency, duplicates and stock levels against the SQLite inventory. Quantities are summed per item, so an order split across lines cannot hide an over-order. |
+| **Approve** | The VP decision. Rules decide first; the LLM then reasons over the invoice, the flags and any objections, and can call tools to look up stock and the vendor's payment history. |
+| **Critique** | Challenges an approval (arithmetic that does not add up, pressure language, anything the LLM auditor finds). An objection sends the invoice back to Approve for another round. |
+| **Pay / Reject** | Execute the decision by calling `process_payment` or `log_rejection` on the payments MCP server, which writes the ledger. |
+
+Agent capabilities, all visible in the Run log:
+
+- **Tool use**: the Approve agent calls `get_stock` and `vendor_history` through the model's native
+  function-calling interface.
+- **Structured outputs**: every LLM reply is constrained to a JSON schema by the provider's API.
+- **Self-correction**: a reply that fails a check (for example, a vendor name that does not appear
+  in the document) is sent back to the model with the reason; and the Critique agent can return an
+  approval to Approve.
+- **Guardrails**: the LLM can reject what the rules would approve, but can never approve an invoice
+  that has a validation issue. Paying is done by the graph, not by a tool the model can call.
+
+### Results on the sample data
+
+Starting from an empty history and processing the files in order:
+
+| Outcome | Invoices |
+|---|---|
+| Paid | 1001, 1004, 1006, 1010, 1011, 1012, 1015 |
+| Rejected: quantity exceeds stock | 1002, 1005, 1007, 1013 |
+| Rejected: zero-stock item, invalid due date | 1003 |
+| Rejected: item not in inventory | 1008, 1016 |
+| Rejected: invalid data (negative quantity, no vendor) | 1009 |
+| Rejected: invoice in EUR | 1014 |
+| Rejected: duplicate of an invoice already paid | 1004 revised, and the second copies of 1011 and 1012 |
+
+## LLM setup
+
+Put keys in `.env` (git-ignored) or the environment. Providers are tried in this order, and the
+rules take over if none answers:
+
+| Variable | Effect |
+|---|---|
+| `XAI_API_KEY` | Use xAI Grok (`grok-3`; change with `LLM_MODEL`). |
+| `LLM_BASE_URL` | Use any OpenAI-compatible server instead, such as a local Ollama at `http://localhost:11434/v1`, to run LLM agents with no internet. |
+| `ANTHROPIC_API_KEY` | Use Claude (`claude-sonnet-5-5`; change with `CLAUDE_MODEL`) when Grok is not configured or its call fails. |
+
+## Business impact
+
+The brief describes three problems: a 30% error rate, five-day delays, and frustrated stakeholders.
+
+- **Errors**: extraction and validation are automatic and consistent, and the checks go beyond the
+  brief's table. Duplicate invoices, a foreign-currency invoice and split-line over-orders are in
+  the sample data and would each have caused a wrong payment.
+- **Delays**: an invoice is decided in seconds (rules) or a few seconds per agent (LLM), with no
+  email chain. Only rejections need a person, and each comes with its reason.
+- **Trust**: every decision is logged with its reasoning, the Run log shows exactly what each agent
+  did, and money only moves through one audited tool that refuses to pay the same invoice twice.
+
+## Design decisions
+
+- **Rules first, LLM on top.** The system must work with no internet, so every agent has a
+  deterministic path. The LLM adds judgement where rules are weak (messy text, reasoning, audit).
+- **LLM audit objections are advisory.** In testing, a strict auditor rejected clean invoices over
+  trivia. Its objections now go to the approver to weigh; only validation issues and the rule-based
+  critique are hard blocks.
+- **Every failure ends in rejection.** There is no "hold for human review" queue; a rejection with
+  its reasoning is the hand-off to a person.
+- **The pipeline is data.** The graph and each node's code are editable in the UI and compiled to
+  LangGraph on every run, so changing a rule or adding a step needs no redeploy.
+
+## Tests
+
+```bash
+python -m pytest tests
+```
+
+The suite covers every sample invoice, duplicate handling, the critique loop, error handling, the
+MCP payment tools, and the LLM path (tool calls, self-correction, provider fallback) against a
+scripted local server, so it needs no API key or network.
+
+## Known limitations
+
+- The Grok path has only been tested against a scripted stand-in, not the live xAI API. The Claude
+  path has been run live on all sample invoices.
+- LLM decisions can vary between runs on borderline invoices.
+- Node code edited in the UI runs as ordinary, unsandboxed Python on your machine.
+- The MCP server and client are a small hand-written implementation of the protocol (stdio,
+  tools only), because the official MCP SDK requires Python 3.10+ and this project supports 3.9.
+- LangGraph is pinned to 0.6.x for the same reason.
+
+## Project layout
+
+```
+main.py                 entry point (UI and command line)
+app/default_graph.py    the starter pipeline: each agent's code and prompts
+app/engine.py           compiles the UI graph to LangGraph and streams run events
+app/tools.py            invoice parsing, inventory and ledger (SQLite), mock bank call
+app/llm.py              LLM layer: providers, tool calling, structured output, self-correction
+app/llm_claude.py       Claude provider (Anthropic SDK)
+app/mcp_server.py       payments MCP server (process_payment, log_rejection)
+app/mcp_client.py       MCP client used by the Pay and Reject nodes
+app/server.py           web API for the UI
+app/static/             the UI (no build step; libraries are vendored)
+tests/                  test suite
+data/invoices/          sample invoices from the brief
+```
