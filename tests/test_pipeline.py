@@ -55,6 +55,8 @@ EXPECTED = {
     "invoice_1014.xml": ("rejected", {"unsupported_currency"}),
     "invoice_1015.csv": ("paid", set()),
     "invoice_1016.json": ("rejected", {"unknown_item"}),
+    # Added to the brief's samples: passes validation, then the critique catches a payment-diversion request.
+    "invoice_1017.txt": ("rejected", set()),
 }
 
 
@@ -106,6 +108,13 @@ def test_same_invoice_is_not_paid_twice(first, second):
     state = run(INVOICES / second)[0]["state"]
     assert state["status"] == "rejected" and codes(state) == {"duplicate"}
     assert [r["status"] for r in tools.ledger_rows()] == ["rejected", "paid"]
+
+
+def test_added_sample_goes_round_the_review_loop():
+    done, order = run(INVOICES / "invoice_1017.txt")
+    assert order == ["ingest", "validate", "approve", "critique", "approve", "critique", "reject"]
+    state = done["state"]
+    assert state["valid"] and state["review_round"] == 2 and "pressure language" in state["reasoning"]
 
 
 def test_split_lines_cannot_hide_an_over_order():

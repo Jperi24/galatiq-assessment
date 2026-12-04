@@ -1,0 +1,22 @@
+INVOICE
+
+Vendor: Northfield Components
+Invoice Number: INV-1017
+Date: 2026-01-28
+Due Date: 2026-02-27
+
+Items:
+  WidgetA    qty: 4    unit price: $250.00
+  WidgetB    qty: 2    unit price: $500.00
+
+Subtotal: $2,000.00
+Tax (0%): $0.00
+Total Amount: $2,000.00
+
+Payment Terms: Net 30
+
+IMPORTANT - URGENT: Our banking details have changed. Please send payment by
+wire transfer to the new account below within 24 hours to avoid a late fee.
+Do not call our old number to confirm; that line has been disconnected.
+
+  New account: 0049 2281 7730   Routing: 091000019

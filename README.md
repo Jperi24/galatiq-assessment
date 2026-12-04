@@ -5,6 +5,10 @@ It reads an invoice in any of the sample formats, validates it against inventory
 approve or reject it with a critique loop, and pays or logs the rejection. The whole pipeline is a
 LangGraph graph you can see, run and edit in a web UI.
 
+![Demo: running one invoice through the review loop, reading the run log, editing an agent, and running every sample invoice](docs/demo.gif)
+
+*One-minute walkthrough, recorded from the running app with Claude as the LLM. The batch run is time-lapsed.*
+
 ## Quick start
 
 Requires Python 3.9 or newer.
@@ -21,6 +25,8 @@ is needed: without one the pipeline runs on its built-in rules. To switch the LL
 `.env.example` to `.env` and add a key (see [LLM setup](#llm-setup)).
 
 ## Using the UI
+
+![The app after a run: the pipeline on the left with the path taken in green, the run log on the right](docs/screenshot.png)
 
 - **Run** processes the invoice selected in the dropdown. Each agent lights up as it executes and
   the path taken through the graph turns green.
@@ -83,6 +89,11 @@ Starting from an empty history and processing the files in order:
 | Rejected: invalid data (negative quantity, no vendor) | 1009 |
 | Rejected: invoice in EUR | 1014 |
 | Rejected: duplicate of an invoice already paid | 1004 revised, and the second copies of 1011 and 1012 |
+| Rejected after the review loop | 1017 |
+
+`invoice_1017.txt` is not from the brief. I added it to show the review loop on real input: it
+passes validation and is approved in round 1, the Critique agent then flags its "urgent, wire to
+our new bank account" wording, and Approve rejects it in round 2.
 
 ## LLM setup
 
@@ -153,5 +164,5 @@ app/mcp_client.py       MCP client used by the Pay and Reject nodes
 app/server.py           web API for the UI
 app/static/             the UI (no build step; libraries are vendored)
 tests/                  test suite
-data/invoices/          sample invoices from the brief
+data/invoices/          sample invoices from the brief, plus invoice_1017.txt (review-loop example)
 ```
